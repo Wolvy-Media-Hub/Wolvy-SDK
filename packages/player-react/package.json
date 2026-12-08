@@ -1,6 +1,6 @@
 {
   "name": "@wolvy/player-react",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A React component for the Wolvy video player: the embed iframe with the right attributes, event props such as onProgress, and the player object through a ref or a hook.",
   "license": "Apache-2.0",
   "author": "Wolvy (https://wolvy.net)",

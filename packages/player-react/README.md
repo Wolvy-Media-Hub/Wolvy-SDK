@@ -51,13 +51,15 @@ export function Lesson({ embedUrl, onComplete }) {
 
 It renders one `<iframe>` with `allow="autoplay; fullscreen; encrypted-media; picture-in-picture"`,
 `allowfullscreen` and `referrerpolicy="strict-origin-when-cross-origin"`, and never a `sandbox`
-(those are fixed; DRM, fullscreen and the domain check need them). It creates the player when it
+(those are fixed; DRM, fullscreen and the domain check need them). Only the component sets them,
+`src` and `title`, and it never renders `srcdoc` or `dangerouslySetInnerHTML`: props with these
+names in any letter case (`SRC`, `srcdoc`, `Sandbox`…) do not reach the iframe. It creates the player when it
 mounts, destroys it when it unmounts, and when `src` changes it renders a new iframe with a new
 player, so the old video stops and the browser's history is not touched.
 
 | Prop | |
 | --- | --- |
-| `src` | The embed URL. Required. While it is empty, no player is created |
+| `src` | The embed URL. Required. While it is empty, no player is created. Only `https://embed.wolvy.stream/…` URLs are rendered: anything else renders nothing and calls `onError` with `invalid_element` |
 | `ref` | Receives the player object (see below), or `null` while there is none |
 | `title` | The iframe's accessible name. Default `"Wolvy video player"` |
 | `origin` | The player's origin. Default: the origin of `src` |
@@ -85,7 +87,9 @@ without creating a new player.
 `onError` is called once per player: with the player's `error` event (`network_error`,
 `playback_error`, `device_not_supported`…), or with `not_available` when the player never answered
 (Player API off, not a Wolvy embed, or nothing within `timeout`), or with `invalid_element` when
-`src` is not an http(s) URL (then the second argument is `null`).
+`src` cannot be used (then the second argument is `null`): for `<WolvyPlayer>`, any URL that is not
+`https://embed.wolvy.stream/…`, which is then not rendered; for `useWolvyPlayer()`, an iframe `src`
+that is not an http(s) URL.
 
 `onReady` follows `player.ready()`, so it fires even when the player was already running before the
 component connected to it (after hydration, for example).

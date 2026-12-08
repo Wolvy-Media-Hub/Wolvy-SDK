@@ -73,6 +73,8 @@ export const Minimal = () => (
 export const NoSrc = () => <WolvyPlayer />;
 // @ts-expect-error no sandbox: DRM and fullscreen do not work in a sandboxed frame
 export const Sandboxed = () => <WolvyPlayer src="https://embed.wolvy.stream/x/NDI=" sandbox="allow-scripts" />;
+// @ts-expect-error no inner HTML: it would be written inside the iframe tag by server rendering
+export const InnerHtml = () => <WolvyPlayer src="https://embed.wolvy.stream/x/NDI=" dangerouslySetInnerHTML={{ __html: '' }} />;
 // @ts-expect-error allow is fixed by the component
 export const Allow = () => <WolvyPlayer src="https://embed.wolvy.stream/x/NDI=" allow="autoplay" />;
 // @ts-expect-error referrerPolicy is fixed by the component

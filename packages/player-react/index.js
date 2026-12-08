@@ -10,6 +10,22 @@ import Player from '@wolvy/player';
 const ALLOW = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
 const REFERRER_POLICY = 'strict-origin-when-cross-origin';
 
+// The host the Wolvy player is served from. <WolvyPlayer> renders only https:// URLs on it: any
+// other src (a javascript: or data: URL, which some React versions render with a warning only, or
+// another site) would run or show something that is not the player inside the page.
+const PLAYER_HOST = 'embed.wolvy.stream';
+
+function isEmbedUrl(src) {
+  if (typeof src !== 'string') return false;
+  let url;
+  try {
+    url = new URL(src);
+  } catch (e) {
+    return false;
+  }
+  return url.protocol === 'https:' && url.host === PLAYER_HOST;
+}
+
 // Player event -> prop. `ready` is not here: onReady follows player.ready(), which also covers a
 // player that was already running when this component attached (the ready event is sent only once).
 const EVENT_PROPS = [
@@ -27,10 +43,27 @@ const EVENT_PROPS = [
   ['error', 'onError'],
 ];
 
-// Props of <WolvyPlayer> that are not passed to the iframe as they are.
-const OWN_PROPS = ['src', 'origin', 'timeout', 'onReady', 'title', 'allow', 'allowFullScreen', 'referrerPolicy', 'sandbox', 'srcDoc', 'children'].concat(
-  EVENT_PROPS.map((pair) => pair[1]),
-);
+// Props of <WolvyPlayer> that are not passed to the iframe as they are, in lower case: the
+// component's own props, the attributes it sets itself, and those that would replace the player
+// (srcdoc, inner HTML) or break it (sandbox). Compared in lower case because HTML attribute names
+// are: `SRC`, `srcdoc` or `Sandbox` would otherwise reach the iframe (React renders unknown
+// spellings as they are, and in server-rendered HTML the first of two `src` attributes wins).
+const OWN_PROPS = [
+  'src',
+  'srcdoc',
+  'origin',
+  'timeout',
+  'onready',
+  'title',
+  'allow',
+  'allowfullscreen',
+  'referrerpolicy',
+  'sandbox',
+  'children',
+  'dangerouslysetinnerhtml',
+  'key',
+  'ref',
+].concat(EVENT_PROPS.map((pair) => pair[1].toLowerCase()));
 
 /**
  * Creates a WolvyPlayer for the iframe in `frameRef` once it is mounted, destroys it on unmount, and
@@ -123,9 +156,26 @@ export const WolvyPlayer = React.forwardRef(function WolvyPlayer(props, ref) {
   const player = useWolvyPlayer(frameRef, props);
   React.useImperativeHandle(ref, () => player, [player]);
 
+  // A src that is not an https://embed.wolvy.stream URL: render nothing and report
+  // `invalid_element` once per src, as for an iframe the player cannot use. An empty src is
+  // "not yet" (an iframe without src, no error).
+  const refused = Boolean(props.src) && !isEmbedUrl(props.src);
+  const reportedSrc = React.useRef(undefined);
+  const onError = props.onError;
+  React.useEffect(() => {
+    if (!refused) {
+      reportedSrc.current = undefined;
+      return;
+    }
+    if (reportedSrc.current === props.src) return;
+    reportedSrc.current = props.src;
+    if (typeof onError === 'function') onError({ code: 'invalid_element' }, null);
+  });
+  if (refused) return null;
+
   const attributes = {};
   Object.keys(props).forEach((name) => {
-    if (OWN_PROPS.indexOf(name) === -1) attributes[name] = props[name];
+    if (OWN_PROPS.indexOf(name.toLowerCase()) === -1) attributes[name] = props[name];
   });
   attributes.key = props.src;
   attributes.ref = frameRef;

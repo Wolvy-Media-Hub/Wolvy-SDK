@@ -29,6 +29,57 @@ test('imports and renders to HTML without a browser, from ESM and from CommonJS'
   }
 });
 
+test('renders nothing on the server for a src that is not an https://embed.wolvy.stream URL', async () => {
+  const React = require('react');
+  const { renderToString } = require('react-dom/server');
+  const esm = await import('@wolvy/player-react');
+  const cjs = require('@wolvy/player-react');
+  for (const { WolvyPlayer } of [esm, cjs]) {
+    for (const src of ['javascript:alert(1)', 'data:text/html,x', 'http://embed.wolvy.stream/a/NDI=', 'https://evil.example/a/NDI=']) {
+      assert.equal(renderToString(React.createElement(WolvyPlayer, { src })), '', src);
+    }
+  }
+});
+
+test('on the server too, the attributes the component owns are dropped in any letter case', async () => {
+  const React = require('react');
+  const { renderToString } = require('react-dom/server');
+  const esm = await import('@wolvy/player-react');
+  const cjs = require('@wolvy/player-react');
+  const src = 'https://embed.wolvy.stream/a1b2c3d4e5f60718293a/NDI=';
+  const errors = console.error;
+  console.error = () => {}; // React warns about the unknown spellings
+  try {
+    for (const { WolvyPlayer } of [esm, cjs]) {
+      // In HTML the first of two attributes with the same name wins, so a SRC written before the
+      // component's src would be the one a browser loads.
+      const html = renderToString(
+        React.createElement(WolvyPlayer, {
+          SRC: 'javascript:alert(1)',
+          Src: 'https://evil.example/',
+          src,
+          srcdoc: '<script>alert(1)</script>',
+          SrcDoc: '<script>alert(2)</script>',
+          Sandbox: 'allow-scripts',
+          ALLOW: 'camera',
+          AllowFullscreen: false,
+          ReferrerPolicy: 'unsafe-url',
+          TITLE: 'Not the player',
+          dangerouslySetInnerHTML: { __html: '</iframe><script>alert(3)</script>' },
+          className: 'video',
+          'data-lesson': '42',
+        }),
+      );
+      assert.match(html, /^<iframe [^>]*><\/iframe>$/);
+      assert.doesNotMatch(html, /script|javascript|evil|camera|unsafe-url|Not the player/i);
+      const names = [...html.matchAll(/ ([\w-]+)="[^"]*"/g)].map(([, name]) => name.toLowerCase());
+      assert.deepEqual(names.sort(), ['allow', 'allowfullscreen', 'class', 'data-lesson', 'referrerpolicy', 'src', 'title']);
+    }
+  } finally {
+    console.error = errors;
+  }
+});
+
 test('both entries start with the "use client" directive, for React Server Components', async () => {
   const { readFileSync } = await import('node:fs');
   for (const file of ['index.js', 'index.cjs']) {
