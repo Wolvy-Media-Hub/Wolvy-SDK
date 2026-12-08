@@ -13,9 +13,8 @@ Licensed under the Apache License 2.0 (`LICENSE`; each npm package carries its o
 ## How it is hosted
 
 A Cloudflare Worker named `wolvy-sdk` that holds **files only, no code**, attached to the custom
-domain `sdk.wolvy.net` (zone `wolvy.net`). Cloudflare serves a file without running a Worker, so
-these requests are free, unlimited and never count against the Workers request quota. That stays
-true as long as `wrangler.jsonc` has no `"main"` and Workers Cache is not switched on.
+domain `sdk.wolvy.net` (zone `wolvy.net`). Every request is answered with a static file and no
+Worker code runs. Keep it that way: no `"main"` in `wrangler.jsonc`, and Workers Cache off.
 
 Limits that do apply: 25 MiB per file, 20,000 files, 100 rules in `public/_headers`.
 
@@ -138,7 +137,7 @@ served by the npm registry, not by sdk.wolvy.net, so they do not need this.)
 ## The Player API SDK and the player
 
 `src/player/wolvy-player.js` is one half of the Player API. The other half, `wolvyPlayerApi`, runs
-inside the player page and lives in `Wolvy-Worker-Script/worker.js`. They talk over `postMessage`
+inside the player page, in the player's own code (not in this repository). They talk over `postMessage`
 (`type: 'wolvy:player', v: 1`). A new method or event has to be added on both sides, and to
 `src/player/wolvy-player.d.ts`.
 

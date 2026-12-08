@@ -41,7 +41,9 @@ export interface WolvyPlayerEvents {
   /**
    * Once per player: the player's `error` event, or `not_available` when it never answered (Player
    * API off for the account, not a Wolvy embed, or no answer within `timeout`), or `invalid_element`
-   * when `src` is not an http(s) URL (then `player` is null).
+   * (then `player` is null) when `src` cannot be used: for `<WolvyPlayer>`, any URL that is not
+   * https://embed.wolvy.stream/... (nothing is rendered); for `useWolvyPlayer()`, an iframe src that
+   * is not an http(s) URL.
    */
   onError?: (data: { code: ErrorCode }, player: WolvyPlayerInstance | null) => void;
 }
@@ -56,14 +58,29 @@ export interface WolvyPlayerOptions extends WolvyPlayerEvents {
   timeout?: number;
 }
 
-/** iframe attributes the component sets itself, or that would break the player. */
-type ControlledAttributes = 'src' | 'srcDoc' | 'allow' | 'allowFullScreen' | 'referrerPolicy' | 'sandbox' | 'children';
+/**
+ * iframe attributes the component sets itself, or that would replace or break the player. The
+ * component drops them in any letter case (`SRC`, `srcdoc`, `Sandbox`...), whatever the types allow.
+ */
+type ControlledAttributes =
+  | 'src'
+  | 'srcDoc'
+  | 'allow'
+  | 'allowFullScreen'
+  | 'referrerPolicy'
+  | 'sandbox'
+  | 'children'
+  | 'dangerouslySetInnerHTML';
 
 /** Props of `<WolvyPlayer>`: the embed URL, the event props, and any other iframe attribute (className, style, width, loading...). */
 export interface WolvyPlayerProps
   extends WolvyPlayerEvents,
     Omit<React.IframeHTMLAttributes<HTMLIFrameElement>, ControlledAttributes | keyof WolvyPlayerEvents> {
-  /** The embed URL: https://embed.wolvy.stream/<videoId>/<accountId>[?vt=...]. */
+  /**
+   * The embed URL: https://embed.wolvy.stream/<videoId>/<accountId>[?vt=...]. Only https URLs on
+   * embed.wolvy.stream are rendered; any other value (another host, http:, javascript:, data:)
+   * renders nothing and calls `onError` with `invalid_element`. Empty: no player yet, no error.
+   */
   src: string;
   origin?: string;
   timeout?: number;

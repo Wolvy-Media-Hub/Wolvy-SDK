@@ -222,6 +222,73 @@ for (const [label, load] of entries) {
       await view.unmount();
     });
 
+    it('drops the attributes it owns in any letter case: SRC, srcdoc, Sandbox… never reach the iframe', async () => {
+      const errors = console.error;
+      console.error = () => {}; // React warns about the unknown spellings
+      try {
+        const onLoad = spy();
+        const view = await mount(
+          h(WolvyPlayer, {
+            SRC: 'javascript:alert(1)',
+            Src: 'https://evil.example/',
+            src: EMBED_A,
+            srcdoc: '<script>alert(1)</script>',
+            SRCDOC: '<script>alert(2)</script>',
+            srcDoc: '<p>not a player</p>',
+            Sandbox: 'allow-scripts',
+            SANDBOX: '',
+            ALLOW: 'camera; microphone',
+            Allow: 'camera',
+            allowfullscreen: false,
+            AllowFullScreen: false,
+            referrerpolicy: 'unsafe-url',
+            ReferrerPolicy: 'unsafe-url',
+            TITLE: 'Not the player',
+            Title: 'Not the player',
+            dangerouslySetInnerHTML: { __html: '<b>inner</b>' },
+            DangerouslySetInnerHTML: { __html: '<b>inner</b>' },
+            Origin: 'https://evil.example',
+            TimeOut: 1,
+            // Kept: any other attribute.
+            className: 'video',
+            id: 'lesson-video',
+            'data-lesson': '42',
+            'aria-describedby': 'notes',
+            loading: 'eager',
+            width: 640,
+            onLoad,
+          }),
+        );
+        const [frame] = view.frames();
+        assert.deepEqual(frame.getAttributeNames().sort(), [
+          'allow',
+          'allowfullscreen',
+          'aria-describedby',
+          'class',
+          'data-lesson',
+          'id',
+          'loading',
+          'referrerpolicy',
+          'src',
+          'title',
+          'width',
+        ]);
+        assert.equal(frame.getAttribute('src'), EMBED_A);
+        assert.equal(frame.getAttribute('allow'), ALLOW);
+        assert.equal(frame.getAttribute('referrerpolicy'), 'strict-origin-when-cross-origin');
+        assert.equal(frame.getAttribute('title'), 'Wolvy video player');
+        assert.equal(frame.innerHTML, '');
+        assert.equal(frame.srcdoc, '');
+        assert.equal(frame.hasAttribute('sandbox'), false);
+        assert.equal(frame.getAttribute('width'), '640');
+        frame.dispatchEvent(new window.Event('load'));
+        assert.equal(onLoad.calls.length, 1, 'event props of the iframe still work');
+        await view.unmount();
+      } finally {
+        console.error = errors;
+      }
+    });
+
     it('creates a player on mount: pings the player origin, then reports ready with the player', async () => {
       const ref = React.createRef();
       const onReady = spy();
@@ -322,14 +389,68 @@ for (const [label, load] of entries) {
       await view.unmount();
     });
 
-    it('takes the player origin from the src', async () => {
+    it('useWolvyPlayer takes the player origin from the src of your own iframe', async () => {
       const src = 'https://staging-embed.wolvy.example/a1b2c3d4e5f60718293a/NDI=';
       const onReady = spy();
-      const view = await mount(h(WolvyPlayer, { src, onReady }));
+      function Own() {
+        const frame = React.useRef(null);
+        useWolvyPlayer(frame, { src, onReady });
+        return h('iframe', { ref: frame, src, allow: ALLOW, allowFullScreen: true, referrerPolicy: 'strict-origin-when-cross-origin' });
+      }
+      const view = await mount(h(Own));
       await settle();
       const fake = fakeOf(view.frames()[0]);
       assert.equal(fake.requests('ping')[0].targetOrigin, 'https://staging-embed.wolvy.example');
       assert.equal(onReady.calls.length, 1);
+      await view.unmount();
+    });
+
+    it('renders only https://embed.wolvy.stream URLs: anything else renders nothing and reports invalid_element', async () => {
+      const refused = [
+        'javascript:alert(document.domain)',
+        ' javascript:alert(1)',
+        'JavaScript:alert(1)',
+        'data:text/html,<script>alert(1)</script>',
+        'http://embed.wolvy.stream/a1b2c3d4e5f60718293a/NDI=',
+        'https://staging-embed.wolvy.example/a1b2c3d4e5f60718293a/NDI=',
+        'https://embed.wolvy.stream.evil.example/a1b2c3d4e5f60718293a/NDI=',
+        'https://evil.example/?u=https://embed.wolvy.stream/a1b2c3d4e5f60718293a/NDI=',
+        'https://embed.wolvy.stream:8443/a1b2c3d4e5f60718293a/NDI=',
+        'https://play.wolvy.stream/a1b2c3d4e5f60718293a',
+        '//embed.wolvy.stream/a1b2c3d4e5f60718293a/NDI=',
+        '/a1b2c3d4e5f60718293a/NDI=',
+      ];
+      for (const src of refused) {
+        const ref = React.createRef();
+        const onError = spy();
+        const view = await mount(h(WolvyPlayer, { src, ref, onError }));
+        await settle();
+        assert.equal(view.container.innerHTML, '', `nothing is rendered for ${src}`);
+        assert.equal(ref.current, null);
+        assert.deepEqual(onError.calls, [[{ code: 'invalid_element' }, null]], `invalid_element once for ${src}`);
+        await view.rerender(h(WolvyPlayer, { src, ref, onError, className: 'again' }));
+        await settle();
+        assert.equal(onError.calls.length, 1, 'not reported again for the same src');
+        await view.unmount();
+      }
+
+      // A valid URL afterwards renders the player; upper-case letters in the host are the same host.
+      const onError = spy();
+      const onReady = spy();
+      const view = await mount(h(WolvyPlayer, { src: 'javascript:alert(1)', onError, onReady }));
+      await view.rerender(h(WolvyPlayer, { src: 'https://EMBED.wolvy.stream/a1b2c3d4e5f60718293a/NDI=', onError, onReady }));
+      await settle();
+      assert.equal(view.frames().length, 1);
+      assert.equal(onReady.calls.length, 1);
+      assert.equal(onError.calls.length, 1);
+      await view.unmount();
+    });
+
+    it('in StrictMode, a refused src is reported once', async () => {
+      const onError = spy();
+      const view = await mount(h(React.StrictMode, null, h(WolvyPlayer, { src: 'javascript:alert(1)', onError })));
+      await settle();
+      assert.deepEqual(onError.calls, [[{ code: 'invalid_element' }, null]]);
       await view.unmount();
     });
 

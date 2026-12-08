@@ -1,6 +1,6 @@
 {
-  // sdk.wolvy.net: files only, no Worker code. A request for a file never runs a Worker,
-  // so it is not counted or billed as a Worker request. Do not add "main" here.
+  // sdk.wolvy.net: files only, no Worker code. A request for a file never runs a Worker.
+  // Do not add "main" here.
   "name": "wolvy-sdk",
   "compatibility_date": "2026-11-17",
   "workers_dev": false,
