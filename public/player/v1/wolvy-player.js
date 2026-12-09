@@ -37,11 +37,18 @@
       throw fail('invalid_element', 'WolvyPlayer needs an <iframe> element, or a selector that matches one.');
     }
     options = options || {};
-    var origin = options.origin;
-    if (!origin) {
+    // Compared with each message's origin, so it is normalised the way a browser writes it: lower
+    // case, no path or trailing slash, no default port.
+    var origin = '';
+    if (options.origin) {
+      try { origin = new URL(String(options.origin)).origin; } catch (e) { origin = ''; }
+      if (!/^https?:\/\//.test(origin)) {
+        throw fail('invalid_element', 'The origin option must be an http(s) origin, such as https://embed.wolvy.stream.');
+      }
+    } else {
       try { origin = new URL(el.getAttribute('src') || '', root.location.href).origin; } catch (e) { origin = ''; }
     }
-    if (!/^https?:\/\//.test(origin || '')) {
+    if (!/^https?:\/\//.test(origin)) {
       throw fail('invalid_element', 'The iframe needs a Wolvy embed URL in its src.');
     }
     var self = this;
@@ -51,12 +58,13 @@
     this._pending = {};
     this._handlers = {};
     this._isReady = false;
+    this._failed = false;
     this._destroyed = false;
     this._timeout = options.timeout > 0 ? Number(options.timeout) : 15000;
     this._ready = new Promise(function (resolve, reject) { self._resolve = resolve; self._reject = reject; });
     this._ready.catch(function () {});
     this._timer = setTimeout(function () {
-      if (!self._isReady) self._reject(fail('not_available'));
+      if (!self._isReady) self._fail(fail('not_available'));
     }, this._timeout);
     this._onMessage = function (e) { self._receive(e); };
     this._onLoad = function () { self._ping(); };
@@ -102,11 +110,21 @@
     this._send('ping', undefined, 4000).then(function (state) { self._markReady(state); }, function () {});
   };
 
+  WolvyPlayer.prototype._fail = function (error) {
+    if (this._isReady || this._failed) return;
+    this._failed = true;
+    clearTimeout(this._timer);
+    this._reject(error);
+  };
+
   WolvyPlayer.prototype._markReady = function (state) {
     if (this._isReady || this._destroyed) return;
     this._isReady = true;
     clearTimeout(this._timer);
-    this._resolve(state || {});
+    // A player that answers after ready() has failed (no answer within `timeout`, or an error
+    // before ready) still takes commands: ready() and every method use a new, resolved promise.
+    if (this._failed) this._ready = Promise.resolve(state || {});
+    else this._resolve(state || {});
   };
 
   WolvyPlayer.prototype._receive = function (e) {
@@ -117,14 +135,13 @@
       if (EVENTS.indexOf(d.event) === -1) return;
       if (d.event === 'ready') this._markReady(d.data);
       if (d.event === 'error' && !this._isReady) {
-        clearTimeout(this._timer);
-        this._reject(fail(d.data && typeof d.data.code === 'string' ? d.data.code : 'playback_error'));
+        this._fail(fail(d.data && typeof d.data.code === 'string' ? d.data.code : 'playback_error'));
       }
       this._emit(d.event, d.data || {});
       return;
     }
+    if (!Object.prototype.hasOwnProperty.call(this._pending, d.id)) return;
     var p = this._pending[d.id];
-    if (!p) return;
     delete this._pending[d.id];
     clearTimeout(p.timer);
     if (d.ok) p.resolve(d.value);
@@ -148,8 +165,8 @@
   };
 
   WolvyPlayer.prototype.off = function (name, fn) {
+    if (!Object.prototype.hasOwnProperty.call(this._handlers, name)) return this;
     var list = this._handlers[name];
-    if (!list) return this;
     if (!fn) { delete this._handlers[name]; return this; }
     this._handlers[name] = list.filter(function (h) { return h !== fn && h._wolvyOnce !== fn; });
     return this;
@@ -168,7 +185,11 @@
     clearTimeout(this._timer);
     root.removeEventListener('message', this._onMessage);
     this.element.removeEventListener('load', this._onLoad);
-    if (!this._isReady) this._reject(fail('destroyed'));
+    if (!this._isReady) {
+      if (this._failed) this._ready = Promise.reject(fail('destroyed'));
+      else this._reject(fail('destroyed'));
+      this._ready.catch(function () {});
+    }
     for (var id in this._pending) {
       if (Object.prototype.hasOwnProperty.call(this._pending, id)) {
         clearTimeout(this._pending[id].timer);
@@ -188,7 +209,7 @@
 
   WolvyPlayer.EVENTS = EVENTS.slice();
   WolvyPlayer.METHODS = METHODS.slice();
-  WolvyPlayer.version = '1.0.0';
+  WolvyPlayer.version = '1.0.1';
 
   if (typeof module === 'object' && module && module.exports) module.exports = WolvyPlayer;
   root.WolvyPlayer = WolvyPlayer;

@@ -6,9 +6,12 @@
 declare namespace WolvyPlayer {
   /** The second argument of `new WolvyPlayer(iframe, options)`. */
   interface Options {
-    /** The player's origin. Default: the origin of the iframe's `src` (https://embed.wolvy.stream). */
+    /** The player's origin, such as https://embed.wolvy.stream (letter case, a trailing slash or a path do not matter). Default: the origin of the iframe's `src`. */
     origin?: string;
-    /** Milliseconds to wait for the player to answer before `ready()` rejects with `not_available`. Default 15000. */
+    /**
+     * Milliseconds to wait for the player to answer before `ready()` rejects with `not_available`. Default 15000.
+     * A player that answers later still works: from then on `ready()` resolves and the methods are sent.
+     */
     timeout?: number;
   }
 
@@ -129,7 +132,7 @@ declare namespace WolvyPlayer {
     | 'playback_error'
     /** The error event: App-Only mode is on and this browser has no hardware DRM. */
     | 'device_not_supported'
-    /** Thrown by the constructor: no <iframe>, or no http(s) URL in its src. */
+    /** Thrown by the constructor: no <iframe>, no http(s) URL in its src, or an `origin` option that is not an http(s) origin. */
     | 'invalid_element'
     /** Thrown by on(): not one of the 13 event names. */
     | 'invalid_event'
@@ -153,7 +156,7 @@ declare namespace WolvyPlayer {
     /**
      * Connect to the Wolvy player in an iframe.
      * @param target The <iframe> element, or a CSS selector that matches one.
-     * @throws {PlayerError} `invalid_element` when there is no such iframe, or its src is not an http(s) URL.
+     * @throws {PlayerError} `invalid_element` when there is no such iframe, its src is not an http(s) URL, or `options.origin` is not an http(s) origin.
      */
     new (target: HTMLIFrameElement | string, options?: Options): WolvyPlayer;
     (target: HTMLIFrameElement | string, options?: Options): WolvyPlayer;
@@ -172,7 +175,11 @@ interface WolvyPlayer {
   /** The iframe this object talks to. */
   readonly element: HTMLIFrameElement;
 
-  /** Resolves once the player takes commands, with its state. Rejects with `not_available`, an `error` event's code, or `destroyed`. */
+  /**
+   * Resolves once the player takes commands, with its state. Rejects with `not_available`, an `error` event's code, or `destroyed`.
+   * When the player answers after a rejection (a slow or lazy-loaded iframe), the methods work from then on and
+   * a new call to `ready()` resolves; the `ready` event tells you when.
+   */
   ready(): Promise<WolvyPlayer.State>;
   /** Listen to an event. Throws `invalid_event` for a name that is not one of the 13. */
   on<E extends WolvyPlayer.EventName>(event: E, listener: WolvyPlayer.Listener<E>): this;

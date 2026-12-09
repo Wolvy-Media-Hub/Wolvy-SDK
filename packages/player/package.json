@@ -1,6 +1,6 @@
 {
   "name": "@wolvy/player",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Control the Wolvy video player embedded on your page: play, pause, seek, speed, quality, captions, and events such as progress for course completion.",
   "license": "Apache-2.0",
   "author": "Wolvy (https://wolvy.net)",

@@ -120,7 +120,7 @@ describe('the check fails when the rule is broken (tampered copies)', () => {
     edit(join(root, 'packages/player/wolvy-player.js'), (text) => text.replace("'ready'", "'ready', 'loaded'"));
     const run = release(root, '--check');
     assert.equal(run.status, 1);
-    assert.match(run.output, /packages\/player\/wolvy-player\.js is not the same file as public\/player\/1\.0\.0\/wolvy-player\.js/);
+    assert.ok(run.output.includes(`packages/player/wolvy-player.js is not the same file as public/player/${VERSION}/wolvy-player.js`), run.output);
   });
 
   test('a package version that differs from sdks.json', () => {
