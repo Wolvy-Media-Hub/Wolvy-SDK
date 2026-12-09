@@ -80,6 +80,33 @@ test('on the server too, the attributes the component owns are dropped in any le
   }
 });
 
+test('on the server, `is` and on... props that are not functions are dropped: no inline script', async () => {
+  const React = require('react');
+  const { renderToString } = require('react-dom/server');
+  const esm = await import('@wolvy/player-react');
+  const cjs = require('@wolvy/player-react');
+  const errors = console.error;
+  console.error = () => {}; // React warns about string event handlers
+  try {
+    for (const { WolvyPlayer } of [esm, cjs]) {
+      const html = renderToString(
+        React.createElement(WolvyPlayer, {
+          src: 'https://embed.wolvy.stream/a1b2c3d4e5f60718293a/NDI=',
+          is: 'x-frame',
+          onload: 'alert(1)',
+          onError: 'alert(2)',
+          ONMOUSEOVER: 'alert(3)',
+          onLoad() {},
+        }),
+      );
+      assert.match(html, /^<iframe [^>]*><\/iframe>$/);
+      assert.doesNotMatch(html, /alert|x-frame| is=| on\w+=/i);
+    }
+  } finally {
+    console.error = errors;
+  }
+});
+
 test('both entries start with the "use client" directive, for React Server Components', async () => {
   const { readFileSync } = await import('node:fs');
   for (const file of ['index.js', 'index.cjs']) {

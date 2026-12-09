@@ -1,6 +1,5 @@
 {
-  // sdk.wolvy.net: files only, no Worker code. A request for a file never runs a Worker.
-  // Do not add "main" here.
+  // Static files only: everything in public/ is served as it is. Do not add "main".
   "name": "wolvy-sdk",
   "compatibility_date": "2026-11-17",
   "workers_dev": false,

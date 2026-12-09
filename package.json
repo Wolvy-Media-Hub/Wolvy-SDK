@@ -8,12 +8,14 @@
   },
   "workspaces": [
     "packages/player",
-    "packages/player-react"
+    "packages/player-react",
+    "test/react-18"
   ],
   "scripts": {
     "release": "node scripts/release.mjs",
     "check": "node scripts/release.mjs --check",
-    "test": "node --test \"test/*.test.mjs\"",
+    "test": "node --test \"test/*.test.mjs\" && npm run test:react-18",
+    "test:react-18": "node --import ./test/react-18/register.mjs --test test/player-react.test.mjs test/player-react-ssr.test.mjs",
     "deploy": "node scripts/release.mjs --check && npx wrangler deploy"
   },
   "devDependencies": {

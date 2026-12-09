@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const sdks = JSON.parse(readFileSync(join(ROOT, 'sdks.json'), 'utf8'));
 const VERSION = sdks.player.version;
-// public/player/1.0.0/wolvy-player.js as deployed to sdk.wolvy.net on 2026-11-17. Never changes.
+// public/player/1.0.0/wolvy-player.js as first served at sdk.wolvy.net (2026-11-17). Never changes.
 const PUBLISHED_1_0_0 = '8712479f9818925b9b2c06583a2ecdab9b583b0c1782dba3f2197057b66c1264';
 // The Apache License 2.0 as apache.org publishes it (LICENSE-2.0.txt, 11,358 bytes).
 const APACHE_2_0 = 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30';
@@ -109,7 +109,13 @@ describe('what npm would publish (npm pack, offline)', () => {
     const { pack, dir } = unpack('@wolvy/player-react');
     assert.deepEqual(readdirSync(dir).sort(), ['LICENSE', 'README.md', 'index.cjs', 'index.d.cts', 'index.d.ts', 'index.js', 'package.json']);
     const manifest = JSON.parse(read(dir, 'package.json'));
-    assert.equal(manifest.dependencies['@wolvy/player'], `^${VERSION.split('.')[0]}.0.0`);
+    // A caret range on the current major, no newer than the @wolvy/player released with it.
+    const range = /^\^(\d+)\.(\d+)\.(\d+)$/.exec(manifest.dependencies['@wolvy/player']);
+    assert.ok(range, manifest.dependencies['@wolvy/player']);
+    const [major, minor, patch] = VERSION.split('.').map(Number);
+    const [, rMajor, rMinor, rPatch] = range.map(Number);
+    assert.equal(rMajor, major);
+    assert.ok(rMinor < minor || (rMinor === minor && rPatch <= patch), `${range[0]} is satisfied by ${VERSION}`);
     assert.equal(pack.version, manifest.version);
   });
 });
@@ -120,7 +126,7 @@ describe('the check fails when the rule is broken (tampered copies)', () => {
     edit(join(root, 'packages/player/wolvy-player.js'), (text) => text.replace("'ready'", "'ready', 'loaded'"));
     const run = release(root, '--check');
     assert.equal(run.status, 1);
-    assert.match(run.output, /packages\/player\/wolvy-player\.js is not the same file as public\/player\/1\.0\.0\/wolvy-player\.js/);
+    assert.ok(run.output.includes(`packages/player/wolvy-player.js is not the same file as public/player/${VERSION}/wolvy-player.js`), run.output);
   });
 
   test('a package version that differs from sdks.json', () => {

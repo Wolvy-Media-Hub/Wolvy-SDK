@@ -48,6 +48,8 @@ const EVENT_PROPS = [
 // (srcdoc, inner HTML) or break it (sandbox). Compared in lower case because HTML attribute names
 // are: `SRC`, `srcdoc` or `Sandbox` would otherwise reach the iframe (React renders unknown
 // spellings as they are, and in server-rendered HTML the first of two `src` attributes wins).
+// `is` makes React 18 and older treat the iframe as a custom element, which writes every prop,
+// `onload="..."` included, as a plain attribute.
 const OWN_PROPS = [
   'src',
   'srcdoc',
@@ -61,14 +63,32 @@ const OWN_PROPS = [
   'sandbox',
   'children',
   'dangerouslysetinnerhtml',
+  'is',
   'key',
   'ref',
 ].concat(EVENT_PROPS.map((pair) => pair[1].toLowerCase()));
 
+// Whether a prop of <WolvyPlayer> reaches the iframe. An `on...` prop does only as an event
+// handler (a function): as a string it would be an inline script wherever React writes it as an
+// attribute.
+function isPassedOn(name, value) {
+  const lower = name.toLowerCase();
+  if (OWN_PROPS.indexOf(lower) !== -1) return false;
+  return lower.slice(0, 2) !== 'on' || typeof value === 'function';
+}
+
+// The iframe: from a ref object, or the element itself (for an iframe kept in state by a callback
+// ref).
+function frameOf(target) {
+  const frame = target && typeof target === 'object' && 'current' in target ? target.current : target;
+  return frame && typeof frame === 'object' ? frame : null;
+}
+
 /**
- * Creates a WolvyPlayer for the iframe in `frameRef` once it is mounted, destroys it on unmount, and
- * creates a new one when `options.src`, `options.origin` or `options.timeout` changes. Returns the
- * player, or null while there is none. Event props in `options` may change on every render.
+ * Creates a WolvyPlayer for the iframe in `frameRef` (a ref object, or the element itself) once it
+ * is mounted, destroys it when the iframe goes or on unmount, and creates a new one when the iframe,
+ * `options.src`, `options.origin` or `options.timeout` changes. Returns the player, or null while
+ * there is none. Event props in `options` may change on every render.
  */
 export function useWolvyPlayer(frameRef, options) {
   const settings = options || {};
@@ -76,16 +96,17 @@ export function useWolvyPlayer(frameRef, options) {
   const handlers = React.useRef(settings);
   const attached = React.useRef({ frame: null, src: undefined });
   const [player, setPlayer] = React.useState(null);
+  const [frameChanges, setFrameChanges] = React.useState(0);
 
   React.useEffect(() => {
     handlers.current = settings;
   });
 
   React.useEffect(() => {
-    const frame = frameRef.current;
-    if (!frame) return undefined;
+    const frame = frameOf(frameRef);
     const previous = attached.current;
     attached.current = { frame, src };
+    if (!frame) return undefined;
     // No embed URL yet (still loading it, for example): nothing to talk to.
     if (!frame.getAttribute('src')) return undefined;
     let instance = null;
@@ -113,10 +134,17 @@ export function useWolvyPlayer(frameRef, options) {
           call(prop, data);
         });
       });
+      let readyReported = false;
+      const ready = (state) => {
+        if (stopped || readyReported) return;
+        readyReported = true;
+        call('onReady', state);
+      };
+      // A player that answers after `timeout` (ready() has rejected by then) still sends the ready
+      // event, and takes commands from then on.
+      instance.on('ready', ready);
       instance.ready().then(
-        (state) => {
-          if (!stopped) call('onReady', state);
-        },
+        ready,
         (error) => {
           // An error event before ready also rejects ready(): onError has had that one already.
           if (!stopped && !reported && error && error.code !== 'destroyed') call('onError', { code: error.code });
@@ -141,7 +169,14 @@ export function useWolvyPlayer(frameRef, options) {
       if (instance) instance.destroy();
       setPlayer(null);
     };
-  }, [frameRef, src, origin, timeout]);
+  }, [frameRef, src, origin, timeout, frameChanges]);
+
+  // A ref object does not tell React when it gets or loses its element. Look after every render,
+  // so an iframe rendered later (click to load, a modal, a tab) gets a player, and one that is
+  // removed or replaced loses it.
+  React.useEffect(() => {
+    if (frameOf(frameRef) !== attached.current.frame) setFrameChanges((count) => count + 1);
+  });
 
   return player;
 }
@@ -175,7 +210,7 @@ export const WolvyPlayer = React.forwardRef(function WolvyPlayer(props, ref) {
 
   const attributes = {};
   Object.keys(props).forEach((name) => {
-    if (OWN_PROPS.indexOf(name.toLowerCase()) === -1) attributes[name] = props[name];
+    if (isPassedOn(name, props[name])) attributes[name] = props[name];
   });
   attributes.key = props.src;
   attributes.ref = frameRef;

@@ -1,6 +1,7 @@
 // @wolvy/player-react in a browser page (jsdom), against a fake Wolvy player that speaks the
 // postMessage protocol (type 'wolvy:player', v 1). Runs every test on the ES module and on the
-// CommonJS entry. No network: the iframes never load anything.
+// CommonJS entry. No network: the iframes never load anything. `npm test` runs this file twice:
+// with the repository's React, and with React 18 (`npm run test:react-18`).
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -173,7 +174,7 @@ const entries = [
 ];
 
 for (const [label, load] of entries) {
-  describe(`@wolvy/player-react, ${label}`, () => {
+  describe(`@wolvy/player-react on React ${React.version}, ${label}`, () => {
     let WolvyPlayer;
     let useWolvyPlayer;
     const h = React.createElement;
@@ -283,6 +284,36 @@ for (const [label, load] of entries) {
         assert.equal(frame.getAttribute('width'), '640');
         frame.dispatchEvent(new window.Event('load'));
         assert.equal(onLoad.calls.length, 1, 'event props of the iframe still work');
+        await view.unmount();
+      } finally {
+        console.error = errors;
+      }
+    });
+
+    it('drops `is` and every on... prop that is not a function, so no inline script reaches the iframe', async () => {
+      const errors = console.error;
+      console.error = () => {}; // React warns about string event handlers and unknown spellings
+      try {
+        const onMouseOver = spy();
+        const view = await mount(
+          h(WolvyPlayer, {
+            src: EMBED_A,
+            // With `is`, React 18 and older would write every prop below as an attribute.
+            is: 'x-frame',
+            IS: 'x-frame',
+            onload: 'alert(1)',
+            onLoad: 'alert(2)',
+            ONERROR: 'alert(3)',
+            onMouseOver,
+            onFocus: { toString: () => 'alert(4)' },
+            className: 'video',
+          }),
+        );
+        const [frame] = view.frames();
+        assert.deepEqual(frame.getAttributeNames().sort(), ['allow', 'allowfullscreen', 'class', 'referrerpolicy', 'src', 'title']);
+        assert.doesNotMatch(frame.outerHTML, /alert|x-frame/);
+        frame.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
+        assert.equal(onMouseOver.calls.length, 1, 'a function handler still works');
         await view.unmount();
       } finally {
         console.error = errors;
@@ -498,6 +529,31 @@ for (const [label, load] of entries) {
       await view.unmount();
     });
 
+    it('a player that answers after the timeout: not_available, then onReady, and the player works', async () => {
+      const onError = spy();
+      const onReady = spy();
+      const ref = React.createRef();
+      const view = await mount(h(WolvyPlayer, { src: EMBED_A, timeout: 30, onError, onReady, ref, 'data-quiet': '' }));
+      await settle(80);
+      assert.deepEqual(onError.calls.map(([data]) => data), [{ code: 'not_available' }]);
+      const fake = fakeOf(view.frames()[0]);
+      fake.emit('ready', STATE);
+      await settle();
+      assert.equal(onReady.calls.length, 1);
+      assert.deepEqual(onReady.calls[0][0], STATE);
+      const paused = ref.current.pause();
+      await settle();
+      const [request] = fake.requests('pause');
+      assert.ok(request, 'the command reached the player');
+      fake.reply(request.message.id, { ok: true, value: true });
+      assert.deepEqual(await outcome(paused), { state: 'resolved', value: true });
+      fake.emit('ready', STATE);
+      await settle();
+      assert.equal(onReady.calls.length, 1, 'once per player');
+      assert.equal(onError.calls.length, 1);
+      await view.unmount();
+    });
+
     it('unmount destroys the player and leaves nothing behind', async () => {
       const ref = React.createRef();
       const onProgress = spy();
@@ -622,6 +678,65 @@ for (const [label, load] of entries) {
       const view = await mount(h(WolvyPlayer, { src: 'about:blank', onError }));
       await settle();
       assert.deepEqual(onError.calls, [[{ code: 'invalid_element' }, null]]);
+      await view.unmount();
+    });
+
+    it('useWolvyPlayer: an iframe rendered after the first render gets a player, and loses it when removed', async () => {
+      const seen = [];
+      const onReady = spy();
+      let show;
+      function ClickToLoad() {
+        const frame = React.useRef(null);
+        const [shown, setShown] = React.useState(false);
+        show = setShown;
+        seen.push(useWolvyPlayer(frame, { src: EMBED_A, onReady }));
+        if (!shown) return h('button', null, 'Play the lesson');
+        return h('iframe', { ref: frame, src: EMBED_A, allow: ALLOW, allowFullScreen: true, referrerPolicy: 'strict-origin-when-cross-origin' });
+      }
+      const before = listeners.size;
+      const view = await mount(h(ClickToLoad));
+      await settle();
+      assert.equal(seen[seen.length - 1], null);
+      assert.equal(listeners.size, before);
+
+      await act(async () => show(true));
+      await settle();
+      const [frame] = view.frames();
+      const player = seen[seen.length - 1];
+      assert.ok(player instanceof Player, 'a player for the iframe that appeared');
+      assert.equal(player.element, frame);
+      assert.equal(onReady.calls.length, 1);
+      assert.equal(listeners.size, before + 1);
+
+      await act(async () => show(false));
+      await settle();
+      assert.equal(seen[seen.length - 1], null);
+      assert.equal(listeners.size, before, 'the player of the removed iframe is destroyed');
+      await view.unmount();
+    });
+
+    it('useWolvyPlayer with the iframe element itself: an iframe that a child component shows later', async () => {
+      const onReady = spy();
+      let open;
+      function Tab({ children }) {
+        const [isOpen, setOpen] = React.useState(false);
+        open = setOpen;
+        return isOpen ? children : null;
+      }
+      let player = null;
+      function Lesson() {
+        const [frame, setFrame] = React.useState(null);
+        player = useWolvyPlayer(frame, { src: EMBED_A, onReady });
+        return h(Tab, null, h('iframe', { ref: setFrame, src: EMBED_A, allow: ALLOW, allowFullScreen: true, referrerPolicy: 'strict-origin-when-cross-origin' }));
+      }
+      const view = await mount(h(Lesson));
+      await settle();
+      assert.equal(player, null);
+      await act(async () => open(true));
+      await settle();
+      assert.ok(player instanceof Player);
+      assert.equal(player.element, view.frames()[0]);
+      assert.equal(onReady.calls.length, 1);
       await view.unmount();
     });
 

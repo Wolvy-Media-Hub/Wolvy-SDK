@@ -99,10 +99,12 @@ export declare const WolvyPlayer: React.ForwardRefExoticComponent<
 
 /**
  * Connects a player to an iframe you render yourself (give it the same attributes as above).
+ * `frame` is a ref object, or the iframe element itself (from a callback ref kept in state: use
+ * that when another component renders the iframe on its own, such as a tab or a modal).
  * Pass the iframe's `src` as `options.src` so a new URL gets a new player. Returns the player, or
  * null while there is none.
  */
 export declare function useWolvyPlayer(
-  frameRef: { readonly current: HTMLIFrameElement | null },
+  frame: { readonly current: HTMLIFrameElement | null } | HTMLIFrameElement | null,
   options?: WolvyPlayerOptions,
 ): WolvyPlayerInstance | null;
