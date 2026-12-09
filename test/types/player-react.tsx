@@ -106,4 +106,14 @@ export function OwnFrame({ embedUrl }: { embedUrl: string }) {
   );
 }
 
+// The hook with the iframe element itself, kept in state by a callback ref.
+export function FrameInState({ embedUrl }: { embedUrl: string }) {
+  const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+  const player = useWolvyPlayer(frame, { src: embedUrl });
+  expectTrue<Equal<typeof player, WolvyPlayerInstance | null>>();
+  // @ts-expect-error the hook takes the iframe, not another element
+  useWolvyPlayer(document.createElement('div'));
+  return <iframe ref={setFrame} src={embedUrl} allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />;
+}
+
 const props: WolvyPlayerProps = { src: 'https://embed.wolvy.stream/x/NDI=', id: 'lesson' };
