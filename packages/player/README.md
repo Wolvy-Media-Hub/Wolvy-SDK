@@ -71,14 +71,18 @@ document.querySelector('#play').addEventListener('click', () => {
 - `player.on(event, fn)`, `player.off(event, fn)`, `player.once(event, fn)`.
 - `player.destroy()` stops listening and rejects pending calls with `destroyed`.
 - `new WolvyPlayer(iframe, { origin, timeout })`: `origin` defaults to the origin of the iframe's
-  `src`; `timeout` (default 15000 ms) is how long to wait for the player before `not_available`.
+  `src`; `timeout` (default 15000 ms) is how long to wait for the player before `ready()`, and the
+  calls made meanwhile, fail with `not_available`. A player that answers later (a slow network, an
+  iframe with `loading="lazy"`) still works: it sends the `ready` event, and calls work from then on.
 - One `WolvyPlayer` per iframe. Importing the package also defines `window.WolvyPlayer`.
+- A new `src` on the iframe (a new viewer token, for example) loads the player again, so the video
+  starts from the beginning. Keep the same embed URL while the viewer watches.
 
 ## Methods
 
 | Method | Resolves with | Notes |
 | --- | --- | --- |
-| `play()` | `true` | `play_blocked` when the browser wants a click first |
+| `play()` | `true` | `play_blocked` when the browser wants a click first; `play_failed` when playback failed to start for another reason |
 | `pause()` | `true` | |
 | `seek(seconds)` | the position it moved to | `not_ready` before the video has loaded |
 | `mute()` · `unmute()` | `true` | |
@@ -119,7 +123,7 @@ was already running before you created the `WolvyPlayer`.
 ## Errors
 
 A rejected promise carries an `Error` named `WolvyPlayerError` with a `code`:
-`not_available`, `play_blocked`, `invalid_argument`, `not_supported`, `not_ready`, `timeout`,
+`not_available`, `play_blocked`, `play_failed`, `invalid_argument`, `not_supported`, `not_ready`, `timeout`,
 `network_error`, `playback_error`, `device_not_supported`, and from the SDK itself `destroyed`,
 `invalid_element` (thrown by the constructor), `invalid_event` (thrown by `on()`) and `failed`.
 What each one means: https://docs.wolvy.net/player-api/#errors

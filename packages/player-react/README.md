@@ -15,7 +15,7 @@ Settings → Player and turn on Player API. It is off by default; while it is of
 npm install @wolvy/player-react
 ```
 
-React 16.8 or later. `@wolvy/player` is installed with it. Plain JavaScript (an ES module and a
+React 16.8 or later (tested with React 18 and 19). `@wolvy/player` is installed with it. Plain JavaScript (an ES module and a
 CommonJS file) with TypeScript types: no build step or JSX transform needed on your side.
 
 ## Example
@@ -53,9 +53,16 @@ It renders one `<iframe>` with `allow="autoplay; fullscreen; encrypted-media; pi
 `allowfullscreen` and `referrerpolicy="strict-origin-when-cross-origin"`, and never a `sandbox`
 (those are fixed; DRM, fullscreen and the domain check need them). Only the component sets them,
 `src` and `title`, and it never renders `srcdoc` or `dangerouslySetInnerHTML`: props with these
-names in any letter case (`SRC`, `srcdoc`, `Sandbox`…) do not reach the iframe. It creates the player when it
-mounts, destroys it when it unmounts, and when `src` changes it renders a new iframe with a new
-player, so the old video stops and the browser's history is not touched.
+names in any letter case (`SRC`, `srcdoc`, `Sandbox`…) do not reach the iframe. Neither do `is`
+and any `on…` prop whose value is not a function (event handlers such as `onLoad` work as usual).
+It creates the player when it mounts, destroys it when it unmounts, and when `src` changes it
+renders a new iframe with a new player, so the old video stops and the browser's history is not
+touched.
+
+A new viewer token is a new `src`, so the video starts again from the beginning. Sign the token
+once for the page and keep the same `src` while the viewer watches: a token signed again on every
+render restarts the video on every render. To change `src` and keep the place, read
+`getCurrentTime()` first and call `seek()` with it in `onReady`.
 
 | Prop | |
 | --- | --- |
@@ -92,7 +99,9 @@ without creating a new player.
 that is not an http(s) URL.
 
 `onReady` follows `player.ready()`, so it fires even when the player was already running before the
-component connected to it (after hydration, for example).
+component connected to it (after hydration, for example). A player that answers only after
+`timeout` still works: `onError` has had `not_available`, then `onReady` follows when the player
+answers, and its methods work from then on.
 
 With `loading="lazy"`, the player is created when the iframe loads, so a video further down the page
 does not report `not_available` before the viewer scrolls to it.
@@ -144,8 +153,20 @@ export function Lesson({ embedUrl }) {
 }
 ```
 
-`useWolvyPlayer(frameRef, options)` takes the same event props as the component, plus `src`,
-`origin` and `timeout`, and returns the player or `null`.
+`useWolvyPlayer(frame, options)` takes the same event props as the component, plus `src`,
+`origin` and `timeout`, and returns the player or `null`. It looks at the ref after every render,
+so an iframe rendered later in the same component (click to load, a tab, a modal) gets a player,
+and one that is removed loses it.
+
+When another component shows the iframe on its own (a tab or modal component with its own state),
+pass the element instead of a ref object, from a callback ref kept in state:
+
+```jsx
+const [frame, setFrame] = useState(null);
+const player = useWolvyPlayer(frame, { src: embedUrl });
+// ...
+<Tab><iframe ref={setFrame} src={embedUrl} /* the same three attributes */ /></Tab>
+```
 
 ## TypeScript
 
