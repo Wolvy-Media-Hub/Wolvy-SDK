@@ -23,7 +23,7 @@ const PUBLIC = join(ROOT, 'public');
 const PUBLISH = process.argv.includes('--publish');
 const CHECK = PUBLISH || process.argv.includes('--check');
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
-const MAX_HEADER_RULES = 100; // Cloudflare's limit for one _headers file
+const MAX_HEADER_RULES = 100; // the most rules one _headers file may hold
 
 // npm packages whose source is index.js (ESM) and index.d.ts, with generated CommonJS twins.
 const ESM_PACKAGES = ['packages/player-react'];
@@ -234,7 +234,7 @@ if (existsSync(PUBLIC)) {
   }
 }
 if (rules.length > MAX_HEADER_RULES) {
-  problems.push(`public/_headers would have ${rules.length} rules; Cloudflare allows ${MAX_HEADER_RULES}.`);
+  problems.push(`public/_headers would have ${rules.length} rules; the limit is ${MAX_HEADER_RULES}.`);
 }
 const headers = rules.map(([path, lines]) => `${path}\n${lines.map((line) => `  ${line}`).join('\n')}\n`).join('\n');
 if (problems.length === 0) put(join(PUBLIC, '_headers'), Buffer.from(headers));

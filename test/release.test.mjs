@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const sdks = JSON.parse(readFileSync(join(ROOT, 'sdks.json'), 'utf8'));
 const VERSION = sdks.player.version;
-// public/player/1.0.0/wolvy-player.js as deployed to sdk.wolvy.net on 2026-11-17. Never changes.
+// public/player/1.0.0/wolvy-player.js as first served at sdk.wolvy.net (2026-11-17). Never changes.
 const PUBLISHED_1_0_0 = '8712479f9818925b9b2c06583a2ecdab9b583b0c1782dba3f2197057b66c1264';
 // The Apache License 2.0 as apache.org publishes it (LICENSE-2.0.txt, 11,358 bytes).
 const APACHE_2_0 = 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30';
