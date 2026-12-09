@@ -529,6 +529,31 @@ for (const [label, load] of entries) {
       await view.unmount();
     });
 
+    it('a player that answers after the timeout: not_available, then onReady, and the player works', async () => {
+      const onError = spy();
+      const onReady = spy();
+      const ref = React.createRef();
+      const view = await mount(h(WolvyPlayer, { src: EMBED_A, timeout: 30, onError, onReady, ref, 'data-quiet': '' }));
+      await settle(80);
+      assert.deepEqual(onError.calls.map(([data]) => data), [{ code: 'not_available' }]);
+      const fake = fakeOf(view.frames()[0]);
+      fake.emit('ready', STATE);
+      await settle();
+      assert.equal(onReady.calls.length, 1);
+      assert.deepEqual(onReady.calls[0][0], STATE);
+      const paused = ref.current.pause();
+      await settle();
+      const [request] = fake.requests('pause');
+      assert.ok(request, 'the command reached the player');
+      fake.reply(request.message.id, { ok: true, value: true });
+      assert.deepEqual(await outcome(paused), { state: 'resolved', value: true });
+      fake.emit('ready', STATE);
+      await settle();
+      assert.equal(onReady.calls.length, 1, 'once per player');
+      assert.equal(onError.calls.length, 1);
+      await view.unmount();
+    });
+
     it('unmount destroys the player and leaves nothing behind', async () => {
       const ref = React.createRef();
       const onProgress = spy();

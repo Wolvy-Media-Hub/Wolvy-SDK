@@ -109,7 +109,13 @@ describe('what npm would publish (npm pack, offline)', () => {
     const { pack, dir } = unpack('@wolvy/player-react');
     assert.deepEqual(readdirSync(dir).sort(), ['LICENSE', 'README.md', 'index.cjs', 'index.d.cts', 'index.d.ts', 'index.js', 'package.json']);
     const manifest = JSON.parse(read(dir, 'package.json'));
-    assert.equal(manifest.dependencies['@wolvy/player'], `^${VERSION.split('.')[0]}.0.0`);
+    // A caret range on the current major, no newer than the @wolvy/player released with it.
+    const range = /^\^(\d+)\.(\d+)\.(\d+)$/.exec(manifest.dependencies['@wolvy/player']);
+    assert.ok(range, manifest.dependencies['@wolvy/player']);
+    const [major, minor, patch] = VERSION.split('.').map(Number);
+    const [, rMajor, rMinor, rPatch] = range.map(Number);
+    assert.equal(rMajor, major);
+    assert.ok(rMinor < minor || (rMinor === minor && rPatch <= patch), `${range[0]} is satisfied by ${VERSION}`);
     assert.equal(pack.version, manifest.version);
   });
 });

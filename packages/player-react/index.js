@@ -134,10 +134,17 @@ export function useWolvyPlayer(frameRef, options) {
           call(prop, data);
         });
       });
+      let readyReported = false;
+      const ready = (state) => {
+        if (stopped || readyReported) return;
+        readyReported = true;
+        call('onReady', state);
+      };
+      // A player that answers after `timeout` (ready() has rejected by then) still sends the ready
+      // event, and takes commands from then on.
+      instance.on('ready', ready);
       instance.ready().then(
-        (state) => {
-          if (!stopped) call('onReady', state);
-        },
+        ready,
         (error) => {
           // An error event before ready also rejects ready(): onError has had that one already.
           if (!stopped && !reported && error && error.code !== 'destroyed') call('onError', { code: error.code });

@@ -44,7 +44,7 @@
   ],
   "sideEffects": false,
   "dependencies": {
-    "@wolvy/player": "^1.0.0"
+    "@wolvy/player": "^1.0.1"
   },
   "peerDependencies": {
     "@types/react": ">=16.8.0",
